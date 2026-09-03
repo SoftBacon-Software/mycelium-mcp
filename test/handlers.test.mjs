@@ -57,7 +57,7 @@ process.env.MYCELIUM_ROLE = 'agent';
 process.env.MYCELIUM_AGENT_ID = 'test-agent';
 
 const { apiGet } = await import('../src/api.js');
-const { registerTools } = await import('../src/tools.js');
+const { registerPluginTools, registerTools } = await import('../src/tools.js');
 
 let passed = 0;
 function ok(name) {
@@ -129,6 +129,80 @@ const errRes = await handlers.mycelium_claim_task({ task_id: 404 });
 assert.equal(errRes.isError, true);
 assert.match(errRes.content[0].text, /Error in mycelium_claim_task: HTTP 404: Task not found/);
 ok('tools: handler errors return isError content, not a crash');
+
+// ---------- 3b. plugin-discovered tools: fire_workflow carries spec.params ----
+
+// The platform serves the fire tool from /plugins/mcp-tools and the client
+// builds it dynamically from that definition — so the schema lives server-side
+// (plugins/workflows/mcp-tools.json) and this mock mirrors it. The contract
+// under test (wf380, 2026-09-03): shape:'repair' now demands spec.params, so
+// the params arg the caller sends must reach the POST body verbatim, and an
+// absent params must leave the body free of the key (buildPluginHandler skips
+// undefined args — it must not invent an empty params the platform would
+// misread as present-but-empty).
+routes['GET /plugins/mcp-tools'] = (_req, res) =>
+  json(res, 200, [
+    {
+      name: 'mycelium_fire_workflow',
+      description: 'Fire a workflow DAG for a dormant runner to claim.',
+      inputSchema: {
+        type: 'object',
+        required: ['name', 'invocations'],
+        properties: {
+          name: { type: 'string', description: 'Human-readable workflow name' },
+          invocations: { type: 'array', description: 'The DAG' },
+          shape: {
+            type: 'string',
+            enum: ['fanout', 'pipeline', 'repair', 'custom'],
+            description: 'workflow shape',
+          },
+          params: {
+            type: 'object',
+            description:
+              'spec.params. REQUIRED for shape repair — {task_brief, verify_brief, coder, verifier, ...}',
+          },
+        },
+      },
+      endpoint: { method: 'POST', path: '/workflows' },
+    },
+  ]);
+const pluginCount = await registerPluginTools(fakeServer);
+assert.equal(pluginCount, 1, 'the fire tool must register from its plugin definition');
+assert.ok(handlers.mycelium_fire_workflow, 'mycelium_fire_workflow must be registered');
+ok(
+  'plugin tools: mycelium_fire_workflow registers from /plugins/mcp-tools (object-typed params survives schema conversion)',
+);
+
+let firedBody = null;
+routes['POST /workflows'] = (_req, res, body) => {
+  firedBody = body;
+  json(res, 200, { ok: true, workflow: { id: 1 } });
+};
+
+const repairParams = {
+  task_brief: 'Fix the ordering bug.',
+  verify_brief: 'PASS only if the check fails on a shuffled list.',
+  coder: { agent: 'lucy', model: 'qwen' },
+  verifier: { agent: 'echo', model: 'qwen' },
+  gate_cmd: 'bash tools/summon_gate.sh',
+};
+const fired = await handlers.mycelium_fire_workflow({
+  name: 'repair: gated',
+  shape: 'repair',
+  invocations: [{ id: 'repair', agent: 'lucy', brief: '(loop)', deps: [] }],
+  params: repairParams,
+});
+assert.ok(!fired.isError, `fire should succeed: ${fired.content[0].text}`);
+assert.equal(firedBody.shape, 'repair');
+assert.deepEqual(firedBody.params, repairParams);
+ok('plugin tools: params round-trips into the POST body');
+
+await handlers.mycelium_fire_workflow({
+  name: 'fanout: no params',
+  invocations: [{ id: 'w0', agent: 'scout', brief: 'research', deps: [] }],
+});
+assert.ok(!('params' in firedBody), 'absent params must not appear in the body');
+ok('plugin tools: absent params leaves the body unchanged');
 
 // ---------- 4. entry point boots and exits cleanly ----------
 
