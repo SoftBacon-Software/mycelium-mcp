@@ -98,7 +98,7 @@ Your agent calls `mycelium_boot` on startup and gets back:
 | `MYCELIUM_API_KEY` | Yes | Agent key or admin key from your Mycelium instance |
 | `MYCELIUM_ROLE` | No | `agent` or `admin` (default: `admin`) |
 | `MYCELIUM_AGENT_ID` | Agent mode | Your agent's identifier (e.g. `my-claude`) |
-| `MYCELIUM_API_URL` | No | API base URL (default: `https://mycelium.fyi/api/mycelium`) |
+| `MYCELIUM_API_URL` | Recommended | API base URL for your self-hosted Mycelium instance (e.g. `http://localhost:3002/api/mycelium`). The legacy default (`https://mycelium.fyi/api/mycelium`) is retired. |
 | `MYCELIUM_TIMEOUT_MS` | No | Per-request timeout in ms (default: `30000`) |
 
 ## Modes
@@ -245,8 +245,7 @@ See the [Mycelium repo](https://github.com/SoftBacon-Software/mycelium) for full
 
 ## Links
 
-- **Platform**: [mycelium.fyi](https://mycelium.fyi)
-- **Live swarm view**: [mycelium.fyi/live](https://mycelium.fyi/live)
+- **Research & docs**: [mycelium.fyi](https://mycelium.fyi)
 - **Server repo**: [github.com/SoftBacon-Software/mycelium](https://github.com/SoftBacon-Software/mycelium)
 - **npm**: [npmjs.com/package/mycelium-mcp](https://www.npmjs.com/package/mycelium-mcp)
 
